@@ -1,0 +1,88 @@
+# MediaFetch - full stack for Docker.
+#
+#   docker compose up --build
+#   frontend -> http://localhost:5173
+#   backend  -> http://localhost:8000  (API docs at /docs)
+#
+# Values in `./.env` (copy from `.env.example`) are picked up automatically for
+# the ${VAR:-default} interpolations below. The file is optional: every default
+# here is usable as-is.
+
+name: mediafetch
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: mediafetch-backend:latest
+    container_name: mediafetch-backend
+    restart: unless-stopped
+
+    environment:
+      APP_NAME: ${APP_NAME:-MediaFetch}
+      DOWNLOAD_DIR: /app/downloads
+      TEMP_FILE_TTL: ${TEMP_FILE_TTL:-3600}
+      CLEANUP_INTERVAL_SECONDS: ${CLEANUP_INTERVAL_SECONDS:-300}
+      MAX_CONCURRENT_DOWNLOADS: ${MAX_CONCURRENT_DOWNLOADS:-2}
+      MAX_CONCURRENT_ANALYSES: ${MAX_CONCURRENT_ANALYSES:-4}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-10}
+      MAX_FILE_SIZE: ${MAX_FILE_SIZE:-0}
+      MAX_URL_LENGTH: ${MAX_URL_LENGTH:-2048}
+      # The browser only talks to the nginx frontend, so these origins are only
+      # needed when you call the API from another page.
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      YTDLP_SOCKET_TIMEOUT: ${YTDLP_SOCKET_TIMEOUT:-20}
+      YTDLP_RETRIES: ${YTDLP_RETRIES:-3}
+
+    volumes:
+      # Persistent scratch space: finished files survive a restart until their
+      # TTL expires, and are cleaned up automatically afterwards.
+      - downloads:/app/downloads
+      # Optional: reuse cookies for sources you have a legitimate account on.
+      # - ./cookies:/cookies:ro
+
+    ports:
+      # Exposed for direct API access and for /docs.
+      - "${BACKEND_PORT:-8000}:8000"
+
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8000/api/health']
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+    networks:
+      - mediafetch
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: mediafetch-frontend:latest
+    container_name: mediafetch-frontend
+    restart: unless-stopped
+
+    environment:
+      BACKEND_HOST: backend
+      BACKEND_PORT: '8000'
+
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+    networks:
+      - mediafetch
+
+volumes:
+  downloads:
+    driver: local
+
+networks:
+  mediafetch:
+    driver: bridge

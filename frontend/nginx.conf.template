@@ -1,0 +1,56 @@
+# Serves the built SPA and reverse-proxies the API to the backend container.
+# ${BACKEND_HOST} / ${BACKEND_PORT} are substituted at container start-up by the
+# official nginx entrypoint (nginx variables such as $host are left untouched).
+
+upstream mediafetch_api {
+    server ${BACKEND_HOST}:${BACKEND_PORT};
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    client_max_body_size 1m;
+
+    gzip on;
+    gzip_types text/plain text/css application/javascript application/json image/svg+xml;
+    gzip_min_length 1024;
+
+    # ---- API ---------------------------------------------------------------
+    location /api/ {
+        proxy_pass http://mediafetch_api;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # Downloads can run for a long time and must not be buffered.
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    # Let the API's interactive documentation through too.
+    location = /docs        { proxy_pass http://mediafetch_api/docs; }
+    location = /redoc       { proxy_pass http://mediafetch_api/redoc; }
+    location = /openapi.json { proxy_pass http://mediafetch_api/openapi.json; }
+
+    # ---- Static assets -----------------------------------------------------
+    location /assets/ {
+        expires 30d;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # ---- SPA fallback ------------------------------------------------------
+    location / {
+        try_files $uri $uri/ /index.html;
+        add_header Cache-Control "no-cache";
+    }
+}

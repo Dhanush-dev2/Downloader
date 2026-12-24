@@ -1,0 +1,350 @@
+@import 'tailwindcss';
+
+/* ---------------------------------------------------------------------------
+   Design tokens
+
+   Values are also declared as real CSS variables so hand-written rules below
+   never depend on Tailwind's tree-shaken output.
+   --------------------------------------------------------------------------- */
+@theme {
+  --font-sans:
+    'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',
+    sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Menlo, Consolas, monospace;
+
+  --color-ink-950: #05060c;
+  --color-ink-900: #090b14;
+  --color-ink-850: #0d1020;
+  --color-ink-800: #12162a;
+  --color-ink-700: #1b2039;
+  --color-ink-600: #2a3155;
+
+  --color-brand-300: #b9b1ff;
+  --color-brand-400: #9b8dff;
+  --color-brand-500: #7c6cff;
+  --color-brand-600: #6350f0;
+  --color-brand-700: #4f3ed4;
+
+  --color-mint-400: #4ade9f;
+  --color-mint-500: #22c58a;
+
+  --animate-fade-up: fade-up 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-fade-in: fade-in 0.3s ease-out both;
+  --animate-scale-in: scale-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-slide-in-right: slide-in-right 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-pulse-soft: pulse-soft 2s ease-in-out infinite;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Base
+   --------------------------------------------------------------------------- */
+@layer base {
+  * {
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: #05060c;
+    color: #e2e8f0;
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background-image:
+      radial-gradient(60rem 40rem at 12% -10%, rgba(124, 108, 255, 0.16), transparent 60%),
+      radial-gradient(48rem 32rem at 92% 4%, rgba(34, 197, 138, 0.1), transparent 62%),
+      radial-gradient(40rem 30rem at 50% 110%, rgba(124, 108, 255, 0.08), transparent 60%);
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    background-color: rgba(124, 108, 255, 0.35);
+    color: #fff;
+  }
+
+  :focus-visible {
+    outline: 2px solid #9b8dff;
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    color: #fff;
+    text-wrap: balance;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: rgba(255, 255, 255, 0.14);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(255, 255, 255, 0.22);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Components
+
+   Tailwind v4 only lets `@apply` reference real utilities, so each class below
+   is fully self-contained and uses plain CSS values.
+   --------------------------------------------------------------------------- */
+@layer components {
+  .glass-panel {
+    border-radius: 1rem;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background-color: rgba(255, 255, 255, 0.035);
+    backdrop-filter: blur(20px);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.05),
+      0 18px 45px -25px rgba(0, 0, 0, 0.9);
+  }
+
+  .glass-card,
+  .glass-card-interactive {
+    border-radius: 0.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background-color: rgba(255, 255, 255, 0.03);
+    transition:
+      transform 200ms ease,
+      border-color 200ms ease,
+      background-color 200ms ease;
+  }
+
+  .glass-card-interactive:hover,
+  .glass-card-interactive:focus-visible {
+    transform: translateY(-2px);
+    border-color: rgba(155, 141, 255, 0.45);
+    background-color: rgba(255, 255, 255, 0.06);
+  }
+
+  .btn,
+  .btn-primary,
+  .btn-secondary,
+  .btn-ghost,
+  .btn-danger {
+    display: inline-flex;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.75rem;
+    padding: 0.625rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+    user-select: none;
+    transition: all 200ms ease;
+  }
+
+  .btn:disabled,
+  .btn-primary:disabled,
+  .btn-secondary:disabled,
+  .btn-ghost:disabled,
+  .btn-danger:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  .btn-primary {
+    background-image: linear-gradient(to bottom, #7c6cff, #6350f0);
+    color: #fff;
+    box-shadow: 0 8px 26px -10px rgba(124, 108, 255, 0.9);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background-image: linear-gradient(to bottom, #9b8dff, #7c6cff);
+  }
+  .btn-primary:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  .btn-secondary {
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background-color: rgba(255, 255, 255, 0.05);
+    color: #e2e8f0;
+  }
+  .btn-secondary:hover:not(:disabled) {
+    border-color: rgba(255, 255, 255, 0.22);
+    background-color: rgba(255, 255, 255, 0.09);
+  }
+  .btn-secondary:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  .btn-ghost {
+    color: #cbd5e1;
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #fff;
+  }
+
+  .btn-danger {
+    border: 1px solid rgba(251, 113, 133, 0.3);
+    background-color: rgba(244, 63, 94, 0.12);
+    color: #fecdd3;
+  }
+  .btn-danger:hover:not(:disabled) {
+    border-color: rgba(251, 113, 133, 0.55);
+    background-color: rgba(244, 63, 94, 0.2);
+  }
+
+  .input-field {
+    width: 100%;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background-color: rgba(9, 11, 20, 0.7);
+    padding: 0.75rem 1rem;
+    color: #f1f5f9;
+    transition:
+      border-color 200ms ease,
+      box-shadow 200ms ease;
+  }
+  .input-field::placeholder {
+    color: #64748b;
+  }
+  .input-field:hover:not(:disabled) {
+    border-color: rgba(255, 255, 255, 0.2);
+  }
+  .input-field:focus {
+    outline: none;
+    border-color: rgba(155, 141, 255, 0.7);
+    box-shadow: 0 0 0 4px rgba(124, 108, 255, 0.12);
+  }
+  .input-field:disabled {
+    opacity: 0.6;
+  }
+
+  .badge,
+  .badge-brand,
+  .badge-success,
+  .badge-danger {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background-color: rgba(255, 255, 255, 0.05);
+    padding: 0.25rem 0.625rem;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.025em;
+    text-transform: uppercase;
+    color: #cbd5e1;
+  }
+
+  .badge-brand {
+    border-color: rgba(155, 141, 255, 0.35);
+    background-color: rgba(124, 108, 255, 0.15);
+    color: #b9b1ff;
+  }
+
+  .badge-success {
+    border-color: rgba(74, 222, 159, 0.35);
+    background-color: rgba(34, 197, 138, 0.12);
+    color: #4ade9f;
+  }
+
+  .badge-danger {
+    border-color: rgba(251, 113, 133, 0.35);
+    background-color: rgba(244, 63, 94, 0.12);
+    color: #fda4af;
+  }
+
+  .skeleton {
+    border-radius: 0.5rem;
+    background-image: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.04) 25%,
+      rgba(255, 255, 255, 0.09) 50%,
+      rgba(255, 255, 255, 0.04) 75%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.6s linear infinite;
+  }
+}
