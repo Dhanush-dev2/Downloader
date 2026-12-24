@@ -49,6 +49,7 @@ class ErrorCode(str, Enum):
     FFMPEG_UNAVAILABLE = "FFMPEG_UNAVAILABLE"
     TOO_LARGE = "TOO_LARGE"
     BUSY = "BUSY"
+    PLATFORM_RESTRICTED = "PLATFORM_RESTRICTED"
 
 
 _HTTP_STATUS: dict[ErrorCode, int] = {
@@ -71,6 +72,7 @@ _HTTP_STATUS: dict[ErrorCode, int] = {
     ErrorCode.FFMPEG_UNAVAILABLE: status.HTTP_503_SERVICE_UNAVAILABLE,
     ErrorCode.TOO_LARGE: 413,  # Content Too Large
     ErrorCode.BUSY: status.HTTP_429_TOO_MANY_REQUESTS,
+    ErrorCode.PLATFORM_RESTRICTED: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 
 DEFAULT_MESSAGES: dict[ErrorCode, str] = {
@@ -95,6 +97,10 @@ DEFAULT_MESSAGES: dict[ErrorCode, str] = {
     ),
     ErrorCode.TOO_LARGE: "The requested file exceeds the configured size limit.",
     ErrorCode.BUSY: "The server is busy. Please try again in a moment.",
+    ErrorCode.PLATFORM_RESTRICTED: (
+        "The source is temporarily restricting automated requests from this server. "
+        "Please try again later."
+    ),
 }
 
 

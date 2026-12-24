@@ -373,6 +373,7 @@ export const ERROR_TITLES: Record<string, string> = {
   FILE_EXPIRED: 'File expired',
   FILE_NOT_READY: 'Still working',
   RATE_LIMITED: 'Slow down',
+  PLATFORM_RESTRICTED: 'Temporarily restricted',
   JOB_NOT_FOUND: 'Not found',
   NOT_FOUND: 'Not found',
   CANCELLED: 'Cancelled',

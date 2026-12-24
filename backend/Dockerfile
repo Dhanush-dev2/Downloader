@@ -5,7 +5,8 @@
 # Contains everything the downloader needs:
 #   * Python 3.12
 #   * FFmpeg + FFprobe (merging, remuxing, audio conversion)
-#   * yt-dlp (installed from requirements.txt)
+#   * Deno (JavaScript runtime for yt-dlp EJS YouTube extraction)
+#   * yt-dlp[default] (installed from requirements.txt, includes yt-dlp-ejs)
 #
 # The temporary media directory is declared as a volume so finished downloads
 # survive a container restart until their TTL expires.
@@ -18,18 +19,24 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     DOWNLOAD_DIR=/app/downloads
 
+# Deno is the JavaScript runtime yt-dlp discovers on PATH for EJS challenges.
+COPY --from=denoland/deno:bin /deno /usr/local/bin/deno
+
 # FFmpeg is a hard requirement for stream merging and format conversion.
 # `curl` is only used by the container health check.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg curl ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && ffmpeg -version | head -n 1
+    && chmod 0755 /usr/local/bin/deno \
+    && ffmpeg -version | head -n 1 \
+    && deno --version | head -n 1
 
 WORKDIR /app
 
 # Dependencies first so application edits do not invalidate the pip layer.
 COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt \
+    && python -c "import importlib.metadata, yt_dlp, yt_dlp_ejs; print('yt-dlp', yt_dlp.version.__version__, 'yt-dlp-ejs', importlib.metadata.version('yt-dlp-ejs'))"
 
 COPY pyproject.toml ./
 COPY app ./app

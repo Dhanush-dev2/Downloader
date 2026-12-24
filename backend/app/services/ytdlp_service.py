@@ -13,6 +13,7 @@ therefore all run through :class:`~app.services.ffmpeg_service.FFmpegService`.
 from __future__ import annotations
 
 import logging
+import shutil
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -132,6 +133,32 @@ _RATE_LIMIT_HINTS = (
     "ratelimit",
     "429 too many",
 )
+# Anti-bot challenges are temporary server/platform restrictions, not private
+# videos. Checked after rate limits (so HTTP 429 stays RATE_LIMITED) and before
+# _PRIVATE_HINTS (since YouTube's prompt starts with "Sign in to confirm").
+_BOT_CHECK_HINTS = (
+    "sign in to confirm you're not a bot",
+    "sign in to confirm you are not a bot",
+    "confirm you're not a bot",
+    "confirm you are not a bot",
+    "not a bot",
+    "bot detection",
+    "automated queries",
+    "unusual traffic",
+    "verify you are human",
+    "captcha",
+    "recaptcha",
+    "turnstile",
+    "challenge required",
+)
+YOUTUBE_BOT_CHECK_MESSAGE = (
+    "YouTube is temporarily restricting automated requests from this server. "
+    "Please try again later."
+)
+PLATFORM_BOT_CHECK_MESSAGE = (
+    "The source is temporarily restricting automated requests from this server. "
+    "Please try again later."
+)
 _SERVER_ERROR_HINTS = (
     "http error 500",
     "http error 502",
@@ -171,6 +198,19 @@ def _looks_like_vimeo(extractor: str | None, url: str | None) -> bool:
         return True
     if url and "vimeo.com" in url.lower():
         return True
+    return False
+
+
+def _looks_like_youtube(extractor: str | None, url: str | None) -> bool:
+    if extractor and "youtube" in extractor.lower():
+        return True
+    if url:
+        lowered_url = url.lower()
+        if any(
+            host in lowered_url
+            for host in ("youtube.com", "youtu.be", "youtube-nocookie.com")
+        ):
+            return True
     return False
 
 
@@ -243,7 +283,7 @@ def map_ytdlp_error(
     access-control classification.
     """
     message = f"{exc}"
-    lowered = message.lower()
+    lowered = message.lower().replace("\u2019", "'")
     class_name = type(exc).__name__
 
     if "unsupported url" in lowered or "no suitable extractor" in lowered:
@@ -280,6 +320,18 @@ def map_ytdlp_error(
         return MediaFetchError(
             ErrorCode.RATE_LIMITED,
             "The source is rate limiting MediaFetch. Please try again shortly.",
+            detail=message,
+        )
+
+    if any(hint in lowered for hint in _BOT_CHECK_HINTS):
+        bot_message = (
+            YOUTUBE_BOT_CHECK_MESSAGE
+            if _looks_like_youtube(extractor, url)
+            else PLATFORM_BOT_CHECK_MESSAGE
+        )
+        return MediaFetchError(
+            ErrorCode.PLATFORM_RESTRICTED,
+            bot_message,
             detail=message,
         )
 
@@ -706,6 +758,9 @@ class YtDlpService:
         }
         if self.ffmpeg_location:
             options["ffmpeg_location"] = self.ffmpeg_location
+        deno_path = shutil.which("deno")
+        if deno_path:
+            options["js_runtimes"] = {"deno": {"path": deno_path}}
         if self.enable_remote_components:
             options["remote_components"] = ["ejs:github"]
         if self.max_filesize > 0:
