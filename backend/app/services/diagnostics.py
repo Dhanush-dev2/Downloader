@@ -11,7 +11,11 @@ from pathlib import Path
 
 from app.config import Settings
 from app.models.schemas import HealthResponse
-from app.services.ffmpeg_service import FFMPEG_INSTALL_HINT, FFmpegService
+from app.services.ffmpeg_service import (
+    FFMPEG_INSTALL_HINT,
+    FFPROBE_MISSING_WARNING,
+    FFmpegService,
+)
 from app.services.job_manager import DownloadJobManager
 from app.services.ytdlp_service import YtDlpService
 
@@ -61,9 +65,25 @@ def validate_environment(
             "Install it with: pip install -r backend/requirements.txt"
         )
 
+    if settings.effective_ffmpeg_location:
+        configured = Path(settings.effective_ffmpeg_location)
+        if not configured.exists():
+            warnings.append(
+                f"FFMPEG_LOCATION is set to '{configured}', which does not exist."
+            )
+        elif configured.is_dir() and not any(
+            (configured / name).is_file() for name in ("ffmpeg", "ffmpeg.exe")
+        ):
+            warnings.append(
+                f"FFMPEG_LOCATION is set to '{configured}', which does not contain "
+                "`ffmpeg` or `ffmpeg.exe`; falling back to PATH detection."
+            )
+
     ffmpeg_status = ffmpeg.probe()
     if not ffmpeg_status.available:
         errors.append(FFMPEG_INSTALL_HINT)
+    elif not ffmpeg_status.ffprobe_path:
+        warnings.append(FFPROBE_MISSING_WARNING)
 
     writable, detail = check_download_dir(settings.download_dir)
     if not writable:
@@ -103,6 +123,7 @@ def log_startup_report(
             "python_version": platform.python_version(),
             "yt_dlp_version": ytdlp_status.version,
             "ffmpeg_version": ffmpeg_status.version,
+            "ffprobe_version": ffmpeg_status.ffprobe_version,
             "download_dir": str(settings.download_dir),
             "os": os.name,
         },
@@ -138,9 +159,11 @@ def collect_health(
         api=True,
         yt_dlp=ytdlp_status.available,
         ffmpeg=ffmpeg_status.available,
+        ffprobe=bool(ffmpeg_status.ffprobe_path),
         version=settings.app_name,
         yt_dlp_version=ytdlp_status.version,
         ffmpeg_version=ffmpeg_status.version,
+        ffprobe_version=ffmpeg_status.ffprobe_version,
         download_dir=str(settings.download_dir),
         download_dir_writable=writable,
         active_downloads=stats.active,

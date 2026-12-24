@@ -198,11 +198,13 @@ mediafetch/
 
 - **Python 3.12 or newer** (`python --version`)
 - **Node.js 20 or newer** and npm (`node --version`)
-- **FFmpeg on your `PATH`** - see [FFmpeg setup](#9-ffmpeg-setup)
+- **FFmpeg and FFprobe on your `PATH`** - see [FFmpeg setup](#9-ffmpeg-setup)
 
-FFmpeg is required for merging separate video/audio streams, remuxing into a
-different container, and converting audio. Without it MediaFetch still runs and
-still downloads ready-made ("muxed") formats and direct files - it reports
+FFmpeg (and its companion tool FFprobe) are **system dependencies, not Python/pip
+requirements** — do not add them to `backend/requirements.txt`. FFmpeg is
+required for merging separate video/audio streams, remuxing into a different
+container, and converting audio. Without it MediaFetch still runs and still
+downloads ready-made ("muxed") formats and direct files - it reports
 `"ffmpeg": false` from `/api/health` and the UI disables the features it cannot
 honour.
 
@@ -307,13 +309,21 @@ npm run dev
 
 ## 9. FFmpeg setup
 
+FFmpeg and FFprobe are **system-level executables**, not Python packages. Do not
+add `ffmpeg` to `backend/requirements.txt`. MediaFetch automatically detects
+both `ffmpeg` and `ffprobe` on `PATH` (or at `FFMPEG_LOCATION` if set) and
+passes the resolved location to `yt-dlp`.
+
 ### Windows
+
+Install FFmpeg (which includes both `ffmpeg` and `ffprobe`):
 
 ```powershell
 winget install --id Gyan.FFmpeg -e
 ```
 
-Then **open a new terminal** and confirm:
+**Restart your terminal** (close and reopen PowerShell / Command Prompt / VS Code
+terminal) so the updated `PATH` is picked up, then verify both executables:
 
 ```powershell
 ffmpeg -version
@@ -324,30 +334,60 @@ Alternatives: `choco install ffmpeg`, `scoop install ffmpeg`, or download a
 build from <https://www.gyan.dev/ffmpeg/builds/> and add its `bin` folder to
 `PATH`.
 
-### macOS
+### Linux
 
-```bash
-brew install ffmpeg
-```
-
-### Debian / Ubuntu
+Debian / Ubuntu:
 
 ```bash
 sudo apt update && sudo apt install -y ffmpeg
 ```
 
-### Windows without touching PATH
+Fedora:
 
-Point MediaFetch at the folder that contains `ffmpeg.exe`:
+```bash
+sudo dnf install -y ffmpeg-free
+```
+
+Arch Linux:
+
+```bash
+sudo pacman -S ffmpeg
+```
+
+Verify both executables are available:
+
+```bash
+ffmpeg -version
+ffprobe -version
+```
+
+### macOS
+
+```bash
+brew install ffmpeg
+ffmpeg -version
+ffprobe -version
+```
+
+### Using a custom path (`FFMPEG_LOCATION`)
+
+If FFmpeg is installed outside your `PATH`, set `FFMPEG_LOCATION` in `.env` to
+the folder containing `ffmpeg` and `ffprobe` (or directly to the `ffmpeg`
+executable — MediaFetch checks alongside it for `ffprobe`):
 
 ```dotenv
 # .env
 FFMPEG_LOCATION=C:\tools\ffmpeg\bin
 ```
 
+Leave `FFMPEG_LOCATION` empty to detect `ffmpeg` and `ffprobe` automatically
+from `PATH`.
+
 ### Docker
 
-Nothing to do - the backend image installs FFmpeg for you.
+Nothing to install manually — `backend/Dockerfile` installs `ffmpeg` (which
+includes `ffprobe` on Debian) once in the production image and verifies both
+`ffmpeg -version` and `ffprobe -version` during the Docker build.
 
 ---
 
@@ -372,8 +412,18 @@ Copy `.env.example` to `.env` and adjust. All values are optional.
 | `CORS_ORIGINS`             | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated allowed browser origins                           |
 | `YTDLP_SOCKET_TIMEOUT`     | `20`                                       | Per-socket timeout in seconds                                        |
 | `YTDLP_RETRIES`            | `3`                                        | Retry count for fragments and downloads                              |
-| `YTDLP_ENABLE_REMOTE_COMPONENTS` | `false`                              | Allow yt-dlp to fetch remote components                              |
-| `FFMPEG_LOCATION`          | *(empty)*                                  | Folder containing `ffmpeg`; empty means use `PATH`                   |
+| `YTDLP_ENABLE_REMOTE_COMPONENTS` | `false`                              | Allow yt-dlp to fetch remote EJS components (not needed with `yt-dlp[default]`) |
+| `DOWNLOAD_MAX_RETRIES`     | `3`                                        | Bounded retries for transient transfer failures                      |
+| `PLAYLIST_MAX_ENTRIES`     | `500`                                      | Maximum playlist entries enumerated during analysis                  |
+| `PLAYLIST_METADATA_LIMIT`  | `50`                                       | Above this size playlists keep flat metadata                         |
+| `FFMPEG_LOCATION`          | *(empty)*                                  | Folder containing `ffmpeg` & `ffprobe` (or path to `ffmpeg`); empty uses `PATH` |
+| `TORRENT_ENABLED`          | `false`                                    | Enable opt-in BitTorrent endpoints                                   |
+| `TORRENT_MAX_TORRENT_FILE_SIZE` | `2097152`                             | Max `.torrent` upload size in bytes                                  |
+| `TORRENT_MAX_SELECTED_SIZE` | `21474836480`                             | Max combined selected file size in bytes (`0` disables limit)        |
+| `TORRENT_MAX_SELECTED_FILES` | `200`                                    | Max files in one torrent / selection                                 |
+| `TORRENT_METADATA_TIMEOUT` | `120`                                      | Magnet metadata wait timeout in seconds                              |
+| `TORRENT_MAX_CONCURRENT`   | `1`                                        | Concurrent torrent jobs                                              |
+| `TORRENT_SEEDING_ENABLED`  | `false`                                    | Upload/seed after completion                                         |
 
 Frontend (`frontend/.env`): `VITE_API_BASE` (default `/api`).
 
@@ -556,8 +606,11 @@ Every failure uses the same envelope and never leaks a stack trace:
 
 ## 13. Docker
 
-The backend image contains Python, FFmpeg and yt-dlp. The frontend is built in
-its own stage and served by nginx, which also proxies `/api` to the backend.
+The backend image contains Python 3.12, FFmpeg, FFprobe, Deno (JS runtime), and
+`yt-dlp[default]` (which includes `yt-dlp-ejs`). The Docker build verifies
+`ffmpeg -version`, `ffprobe -version`, `deno --version`, and the
+`yt_dlp`/`yt_dlp_ejs` imports. The frontend is built in its own stage and served
+by nginx, which also proxies `/api` to the backend.
 
 ```bash
 # Optional: create .env first so your values are picked up

@@ -29,12 +29,19 @@ from app.utils.errors import DownloadCancelledError, ErrorCode, MediaFetchError
 logger = logging.getLogger("mediafetch.ffmpeg")
 
 FFMPEG_INSTALL_HINT = (
-    "FFmpeg was not found. Install it and make sure `ffmpeg` is available on PATH:\n"
-    "  Windows : winget install --id Gyan.FFmpeg -e   (then open a new terminal)\n"
+    "FFmpeg (and FFprobe) were not found. Install FFmpeg and make sure both "
+    "`ffmpeg` and `ffprobe` are available on PATH:\n"
+    "  Windows : winget install --id Gyan.FFmpeg -e   (then restart your terminal)\n"
     "  macOS   : brew install ffmpeg\n"
-    "  Debian  : sudo apt install ffmpeg\n"
-    "  Docker  : the bundled backend image already contains FFmpeg.\n"
-    "Alternatively set FFMPEG_LOCATION in your .env to the folder containing ffmpeg."
+    "  Debian  : sudo apt update && sudo apt install -y ffmpeg\n"
+    "  Docker  : the bundled backend image already contains FFmpeg and FFprobe.\n"
+    "Alternatively set FFMPEG_LOCATION in your .env to the folder containing ffmpeg and ffprobe."
+)
+
+FFPROBE_MISSING_WARNING = (
+    "FFprobe was not found on PATH or at FFMPEG_LOCATION. FFmpeg is available, "
+    "but installing the full FFmpeg package (which includes both `ffmpeg` and "
+    "`ffprobe`) is recommended so media probing and yt-dlp post-processing work reliably."
 )
 
 # Codecs that can be stored in each container without re-encoding.
@@ -70,13 +77,18 @@ _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 @dataclass(frozen=True, slots=True)
 class FFmpegStatus:
-    """Result of probing the host for FFmpeg."""
+    """Result of probing the host for FFmpeg and FFprobe."""
 
     available: bool
     ffmpeg_path: str | None = None
     ffprobe_path: str | None = None
     version: str | None = None
+    ffprobe_version: str | None = None
     detail: str | None = None
+
+    @property
+    def ffprobe_available(self) -> bool:
+        return bool(self.ffprobe_path)
 
     @property
     def hint(self) -> str | None:
@@ -146,16 +158,42 @@ class FFmpegService:
             return False
         return completed.returncode == 0
 
+    @staticmethod
+    def _read_version(path: str) -> str | None:
+        """Execute ``path -hide_banner -version`` and return the first line."""
+        try:
+            completed = subprocess.run(  # noqa: S603 - fixed argv, no shell
+                [path, "-hide_banner", "-version"],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                shell=False,
+                creationflags=_CREATE_NO_WINDOW,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if completed.returncode != 0:
+            return None
+        return completed.stdout.splitlines()[0].strip() if completed.stdout else ""
+
     def _resolve(self, binary: str) -> str | None:
         if self._location:
             candidate = Path(self._location)
             if candidate.is_dir():
                 for name in (binary, f"{binary}.exe"):
                     found = candidate / name
-                    if found.exists():
+                    if found.is_file():
                         return str(found)
-            elif candidate.exists():
-                return str(candidate)
+            elif candidate.is_file():
+                # If FFMPEG_LOCATION points to an executable (e.g. ffmpeg.exe),
+                # return it only for that binary and look beside it for siblings
+                # such as ffprobe.
+                if candidate.stem.lower() == binary.lower():
+                    return str(candidate)
+                for name in (binary, f"{binary}.exe"):
+                    sibling = candidate.parent / name
+                    if sibling.is_file():
+                        return str(sibling)
         found = shutil.which(binary)
         if found:
             return found
@@ -165,48 +203,51 @@ class FFmpegService:
         for directory in self._winget_candidate_dirs():
             for name in (binary, f"{binary}.exe"):
                 candidate = directory / name
-                if candidate.exists() and self._binary_runs(candidate):
+                if candidate.is_file() and self._binary_runs(candidate):
                     return str(candidate)
         return None
 
     def probe(self, *, force: bool = False) -> FFmpegStatus:
-        """Locate FFmpeg/FFprobe and read the version string."""
+        """Locate FFmpeg/FFprobe and read their version strings."""
         if self._status is not None and not force:
             return self._status
 
         ffmpeg_path = self._resolve("ffmpeg")
+        raw_ffprobe_path = self._resolve("ffprobe")
+        ffprobe_path: str | None = None
+        ffprobe_version: str | None = None
+        if raw_ffprobe_path:
+            probe_ver = self._read_version(raw_ffprobe_path)
+            if probe_ver is not None:
+                ffprobe_path = raw_ffprobe_path
+                ffprobe_version = probe_ver or None
+
         if not ffmpeg_path:
             self._status = FFmpegStatus(
                 available=False,
-                detail="The `ffmpeg` executable was not found on PATH.",
+                ffprobe_path=ffprobe_path,
+                ffprobe_version=ffprobe_version,
+                detail="The `ffmpeg` executable was not found on PATH or at FFMPEG_LOCATION.",
             )
             return self._status
 
-        version: str | None = None
-        try:
-            completed = subprocess.run(  # noqa: S603 - fixed argv, no shell
-                [ffmpeg_path, "-hide_banner", "-version"],
-                capture_output=True,
-                text=True,
-                timeout=15,
-                shell=False,
-                creationflags=_CREATE_NO_WINDOW,
-            )
-            if completed.returncode == 0:
-                version = completed.stdout.splitlines()[0].strip() if completed.stdout else None
-        except (OSError, subprocess.SubprocessError) as exc:
+        ffmpeg_ver = self._read_version(ffmpeg_path)
+        if ffmpeg_ver is None:
             self._status = FFmpegStatus(
                 available=False,
                 ffmpeg_path=ffmpeg_path,
-                detail=f"FFmpeg could not be executed: {type(exc).__name__}",
+                ffprobe_path=ffprobe_path,
+                ffprobe_version=ffprobe_version,
+                detail="FFmpeg was found but could not be executed.",
             )
             return self._status
 
         self._status = FFmpegStatus(
             available=True,
             ffmpeg_path=ffmpeg_path,
-            ffprobe_path=self._resolve("ffprobe"),
-            version=version,
+            ffprobe_path=ffprobe_path,
+            version=ffmpeg_ver or None,
+            ffprobe_version=ffprobe_version,
         )
         return self._status
 
@@ -215,12 +256,32 @@ class FFmpegService:
         return self.probe().available
 
     @property
+    def ffprobe_available(self) -> bool:
+        return self.probe().ffprobe_available
+
+    @property
     def path(self) -> str | None:
         return self.probe().ffmpeg_path
 
     @property
+    def ffprobe_path(self) -> str | None:
+        return self.probe().ffprobe_path
+
+    @property
+    def resolved_dir(self) -> str | None:
+        """Directory containing the detected FFmpeg binary, if found."""
+        status = self.probe()
+        if status.ffmpeg_path:
+            return str(Path(status.ffmpeg_path).parent)
+        return None
+
+    @property
     def version(self) -> str | None:
         return self.probe().version
+
+    @property
+    def ffprobe_version(self) -> str | None:
+        return self.probe().ffprobe_version
 
     def require(self) -> str:
         """Return the FFmpeg path or raise ``FFMPEG_UNAVAILABLE``."""

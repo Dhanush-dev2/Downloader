@@ -393,9 +393,11 @@ class HealthResponse(BaseModel):
     api: bool = True
     yt_dlp: bool = False
     ffmpeg: bool = False
+    ffprobe: bool = False
     version: str | None = None
     yt_dlp_version: str | None = None
     ffmpeg_version: str | None = None
+    ffprobe_version: str | None = None
     download_dir: str | None = None
     download_dir_writable: bool = False
     active_downloads: int = 0

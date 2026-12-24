@@ -35,10 +35,11 @@ def get_ffmpeg_service() -> FFmpegService:
 
 @lru_cache(maxsize=1)
 def get_ytdlp_service() -> YtDlpService:
+    ffmpeg_location = get_ffmpeg_service().resolved_dir or settings.effective_ffmpeg_location
     return YtDlpService(
         socket_timeout=settings.ytdlp_socket_timeout,
         retries=settings.ytdlp_retries,
-        ffmpeg_location=settings.effective_ffmpeg_location,
+        ffmpeg_location=ffmpeg_location,
         enable_remote_components=settings.ytdlp_enable_remote_components,
         max_filesize=settings.max_file_size,
     )

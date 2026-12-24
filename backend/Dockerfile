@@ -29,6 +29,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && chmod 0755 /usr/local/bin/deno \
     && ffmpeg -version | head -n 1 \
+    && ffprobe -version | head -n 1 \
     && deno --version | head -n 1
 
 WORKDIR /app
