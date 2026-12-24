@@ -58,8 +58,9 @@ installed automatically from `backend/requirements.txt` and
 | **Docker Desktop** | Optional | Latest stable | Only needed for containerized local runs or building images |
 
 ---
-##Click the copy button in the top-right corner of the code block, open Windows PowerShell, paste the entire block, and press Enter. Wait for all installations and version checks to finish.
 ### One-click Windows installation
+
+###Click the copy button in the top-right corner of the code block, open Windows PowerShell, paste the entire block, and press Enter. Wait for all installations and version checks to finish.
 
 Run this single block in **Windows PowerShell** to install all required
 dependencies with `winget`, show progress, and verify versions:
